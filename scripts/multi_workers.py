@@ -1,6 +1,7 @@
 import os
 import json
 import urllib.request
+import urllib.error
 
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
@@ -42,8 +43,10 @@ def call_model(system_prompt, user_prompt):
             "system": system_prompt,
             "messages": [{"role": "user", "content": user_prompt}],
         }
+        response_format = "anthropic"
     elif OPENAI_API_KEY:
-        url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1") + "/chat/completions"
+        base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+        url = f"{base_url}/chat/completions"
         headers = {
             "Authorization": f"Bearer {OPENAI_API_KEY}",
             "Content-Type": "application/json",
@@ -55,6 +58,7 @@ def call_model(system_prompt, user_prompt):
                 {"role": "user", "content": user_prompt},
             ],
         }
+        response_format = "openai"
     elif GITHUB_TOKEN:
         url = "https://models.github.ai/inference/chat/completions"
         headers = {
@@ -68,6 +72,7 @@ def call_model(system_prompt, user_prompt):
                 {"role": "user", "content": user_prompt},
             ],
         }
+        response_format = "openai"
     else:
         raise RuntimeError("هیچ کلید API تنظیم نشده است.")
 
@@ -77,12 +82,25 @@ def call_model(system_prompt, user_prompt):
         headers=headers,
         method="POST",
     )
-    with urllib.request.urlopen(req) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"API returned HTTP {exc.code}: {detail}") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Could not reach the model API: {exc.reason}") from exc
 
-    if ANTHROPIC_API_KEY:
-        return data["content"][0]["text"]
-    return data["choices"][0]["message"]["content"]
+    if response_format == "anthropic":
+        try:
+            return data["content"][0]["text"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise RuntimeError(f"Unexpected Anthropic API response: {data}") from exc
+
+    try:
+        return data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise RuntimeError(f"Unexpected model API response: {data}") from exc
 
 def main():
     os.makedirs("outputs", exist_ok=True)

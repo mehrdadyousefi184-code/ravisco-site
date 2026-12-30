@@ -1,23 +1,62 @@
 name: Multi AI Workers
-on: workflow_dispatch
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Task description"
+        required: false
+        default: "معرفی رسمی شرکت تعاونی معدنی راویز"
+      model:
+        description: "GitHub Models model"
+        required: false
+        default: "openai/gpt-4o-mini"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/multi-workers.yml"
+      - "scripts/multi_workers.py"
+
 permissions:
   contents: write
   models: read
+
+concurrency:
+  group: multi-ai-workers
+  cancel-in-progress: false
+
 jobs:
   run-workers:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/multi_workers.py
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Run AI workers
+        run: python3 scripts/multi_workers.py
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          TASK: "معرفی رسمی شرکت تعاونی معدنی راویز"
-          MODEL_NAME: openai/gpt-4o-mini
-      - run: |
+          TASK: ${{ inputs.task || 'معرفی رسمی شرکت تعاونی معدنی راویز' }}
+          MODEL_NAME: ${{ inputs.model || 'openai/gpt-4o-mini' }}
+
+      - name: Commit and push result
+        shell: bash
+        run: |
           git config user.name "ai-workers"
           git config user.email "actions@github.com"
-          git add outputs/result.md
-          git commit -m "chore: multi-workers output" || echo "No changes"
-          git push
+          git add -- outputs/result.md
+          if git diff --cached --quiet; then
+            echo "No output changes"
+            exit 0
+          fi
+          git commit -m "chore: update multi-workers output"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
