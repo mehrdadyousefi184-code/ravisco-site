@@ -1,6 +1,5 @@
 
 name: Multi AI Workers
-
 on:
   workflow_dispatch:
     inputs:
