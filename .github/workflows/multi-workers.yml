@@ -11,16 +11,6 @@ on:
         description: "GitHub Models model"
         required: false
         default: "openai/gpt-4o-mini"
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/multi-workers.yml"
-      - "scripts/multi_workers.py"
-
-permissions:
-  contents: write
-  models: read
 
 concurrency:
   group: multi-ai-workers
@@ -30,6 +20,9 @@ jobs:
   run-workers:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
+      models: read
     steps:
       - uses: actions/checkout@v4
 
